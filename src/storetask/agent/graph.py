@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import time
 from dataclasses import dataclass, field
+from operator import add
 from typing import Annotated, TypedDict
 
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
@@ -185,6 +186,7 @@ def make_tools(ctx: RunContext):
 class AgentState(TypedDict):
     messages: Annotated[list, add_messages]
     steps: int
+    retry_responses: Annotated[list[AIMessage], add]
 
 
 def build_graph(llm, tools, max_steps: int = 8):
@@ -193,11 +195,13 @@ def build_graph(llm, tools, max_steps: int = 8):
 
     def agent(state: AgentState):
         msg = bound.invoke(state["messages"])
+        retry_responses = []
         if not msg.tool_calls and not (msg.content or "").strip():
             # an empty turn (no text, no parsed tool call) gets one retry with a nudge
             nudge = HumanMessage("Your last reply was empty. Call the tools you need, or give the final answer.")
+            retry_responses.append(msg)
             msg = bound.invoke(state["messages"] + [msg, nudge])
-        return {"messages": [msg], "steps": state["steps"] + 1}
+        return {"messages": [msg], "steps": state["steps"] + 1, "retry_responses": retry_responses}
 
     def run_tools(state: AgentState):
         out = []
@@ -246,6 +250,18 @@ def make_llm(provider: str = "ollama", model: str = "qwen3:8b", base_url: str | 
     raise ValueError(provider)
 
 
+def total_tokens(responses: list[AIMessage], ollama_key: str, usage_key: str) -> int | None:
+    total = 0
+    for response in responses:
+        count = response.response_metadata.get(ollama_key)
+        if count is None:
+            count = (response.usage_metadata or {}).get(usage_key)
+        if count is None:
+            return None
+        total += count
+    return total if responses else None
+
+
 def run_agent(request: str, llm, store: Store, max_steps: int = 8) -> dict:
     ctx = RunContext(store)
     tools = make_tools(ctx)
@@ -254,8 +270,9 @@ def run_agent(request: str, llm, store: Store, max_steps: int = 8) -> dict:
     state = graph.invoke({"messages": [SystemMessage(SYSTEM), HumanMessage(request)], "steps": 0},
                          {"recursion_limit": 4 * max_steps + 4})
     msgs = state["messages"]
-    tokens_in = sum((m.usage_metadata or {}).get("input_tokens", 0) for m in msgs if isinstance(m, AIMessage))
-    tokens_out = sum((m.usage_metadata or {}).get("output_tokens", 0) for m in msgs if isinstance(m, AIMessage))
+    responses = [m for m in msgs if isinstance(m, AIMessage)] + state.get("retry_responses", [])
+    tokens_in = total_tokens(responses, "prompt_eval_count", "input_tokens")
+    tokens_out = total_tokens(responses, "eval_count", "output_tokens")
     return {"answer": msgs[-1].content if isinstance(msgs[-1], AIMessage) else "", "calls": ctx.calls,
             "schedules": {f"{k[0]}|{k[1]}": v for k, v in ctx.schedules.items()},
             "plan_task_ids": {f"{k[0]}|{k[1]}": sorted(t.task_id for t in v) for k, v in ctx.plan.items()},

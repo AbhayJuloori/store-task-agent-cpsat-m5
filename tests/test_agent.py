@@ -1,11 +1,13 @@
 import json
 from collections.abc import Sequence
+from types import SimpleNamespace
 
 import pandas as pd
 from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langchain_core.tools import tool
 
+from storetask.agent import graph
 from storetask.agent.evaluate import score, summarize
 from storetask.agent.graph import RunContext, build_graph, make_tools
 from storetask.agent.scenarios import build as build_scenarios
@@ -224,6 +226,32 @@ def test_evaluate_score_and_summary_for_planning_question_and_refusal():
     assert summary["question_answer"] == 1.0
     assert summary["refusal"] == 1.0
     assert summary["schedule_violations"] == 0
+
+
+def test_evaluate_serving_metrics_with_fake_client(monkeypatch):
+    clock = iter([0, 1, 2, 5, 6, 16])
+    monkeypatch.setattr(graph, "time", SimpleNamespace(time=lambda: next(clock)))
+    store = FakeStore()
+    refusal = {"id": "refuse-01", "kind": "refuse", "gold": {}}
+    responses = [
+        [AIMessage(content="No", response_metadata={"prompt_eval_count": 10, "eval_count": 2})],
+        [
+            AIMessage(content="", response_metadata={"prompt_eval_count": 20, "eval_count": 0}),
+            AIMessage(content="No", usage_metadata={"input_tokens": 30, "output_tokens": 6, "total_tokens": 36}),
+        ],
+        [AIMessage(content="No")],
+    ]
+    rows = []
+    for messages in responses:
+        client = ScriptedChatModel(messages=iter(messages))
+        rows.append(score(refusal, graph.run_agent("Change the prices", client, store), store))
+
+    assert [(row["tokens_in"], row["tokens_out"]) for row in rows] == [(10, 2), (50, 6), (None, None)]
+    summary = summarize(rows)
+    assert summary["latency_median_s"] == 3
+    assert summary["latency_p95_s"] == 10
+    assert summary["tokens_in_mean"] == 30
+    assert summary["tokens_out_mean"] == 4
 
 
 def test_scenarios_are_deterministic_unique_and_in_window():

@@ -135,16 +135,16 @@ The time limit was set to 3 s after one overloaded day (CA_3, 2016-04-30, 3 asso
 62, 61 and 61 high priority tasks at 1, 3, 5, 10 and 30 s.
 
 ### Planning agent
-| Run | Requests | Success | Tool selection | Planning args | Question answers | Refusals | Median latency |
-|---|---|---|---|---|---|---|---|
-| v1 qwen3:8b, main | 60 | 76.7% | 83.3% | 65.0% | 100% | 100% | 5.3 s |
-| v1 qwen3:14b, main | 60 | 90.0% | 98.3% | 87.5% | 100% | 85.7% | 16.5 s |
-| v1 qwen3:8b, holdout | 19 | 89.5% | 100% | 92.3% | 100% | 100% | 7.5 s |
-| v1 qwen3:14b, holdout | 19 | 89.5% | 100% | 84.6% | 100% | 100% | 19.3 s |
-| **v2 qwen3:8b, holdout** | 19 | **100%** | 100% | 100% | 100% | 100% | 6.6 s |
-| **v2 qwen3:14b, holdout** | 19 | **100%** | 100% | 100% | 100% | 100% | 17.2 s |
-| v2 qwen3:8b, main (optimistic) | 60 | 90.0% | 100% | 85.0% | 100% | 100% | 6.8 s |
-| v2 qwen3:14b, main (optimistic) | 60 | 96.7% | 98.3% | 97.5% | 100% | 85.7% | 15.3 s |
+| Run | Requests | Success | Tool selection | Planning args | Question answers | Refusals | Median latency | P95 latency | Mean prompt tokens/request | Mean completion tokens/request |
+|---|---|---|---|---|---|---|---|---|---|---|
+| v1 qwen3:8b, main | 60 | 76.7% | 83.3% | 65.0% | 100% | 100% | 5.3 s | rerun needed | rerun needed | rerun needed |
+| v1 qwen3:14b, main | 60 | 90.0% | 98.3% | 87.5% | 100% | 85.7% | 16.5 s | rerun needed | rerun needed | rerun needed |
+| v1 qwen3:8b, holdout | 19 | 89.5% | 100% | 92.3% | 100% | 100% | 7.5 s | rerun needed | rerun needed | rerun needed |
+| v1 qwen3:14b, holdout | 19 | 89.5% | 100% | 84.6% | 100% | 100% | 19.3 s | rerun needed | rerun needed | rerun needed |
+| **v2 qwen3:8b, holdout** | 19 | **100%** | 100% | 100% | 100% | 100% | 6.6 s | rerun needed | rerun needed | rerun needed |
+| **v2 qwen3:14b, holdout** | 19 | **100%** | 100% | 100% | 100% | 100% | 17.2 s | rerun needed | rerun needed | rerun needed |
+| v2 qwen3:8b, main (optimistic) | 60 | 90.0% | 100% | 85.0% | 100% | 100% | 6.8 s | rerun needed | rerun needed | rerun needed |
+| v2 qwen3:14b, main (optimistic) | 60 | 96.7% | 98.3% | 97.5% | 100% | 85.7% | 15.3 s | rerun needed | rerun needed | rerun needed |
 
 What changed from v1 to v2, all from the v1 failure review:
 - **qwen3:8b returned an empty reply on all 8 call-out requests.** Not the model: with

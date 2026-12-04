@@ -15,6 +15,7 @@ import argparse
 import json
 import re
 import time
+from math import ceil
 
 from ..config import ROOT
 from . import graph as graph_v2
@@ -114,7 +115,9 @@ def summarize(rows: list[dict]) -> dict:
         "question_answer": mean([r.get("answer_ok") for r in rows if r["kind"].startswith("q_")]),
         "refusal": mean([r["success"] for r in rows if r["kind"] == "refuse"]),
         "schedule_violations": sum(r.get("schedule_violations") or 0 for r in plan),
-        "latency_median_s": lat[len(lat) // 2], "latency_p90_s": lat[int(0.9 * (len(lat) - 1))],
+        "latency_median_s": lat[len(lat) // 2] if lat else None,
+        "latency_p90_s": lat[int(0.9 * (len(lat) - 1))] if lat else None,
+        "latency_p95_s": lat[ceil(0.95 * len(lat)) - 1] if lat else None,
         "tokens_in_mean": mean([r["tokens_in"] for r in rows]), "tokens_out_mean": mean([r["tokens_out"] for r in rows]),
         "by_kind": by_kind,
     }
@@ -143,7 +146,7 @@ def main(argv=None):
             run = run_agent(sc["request"], llm, st)
         except Exception as e:
             run = {"answer": f"ERROR {e}"[:300], "calls": [], "schedules": {}, "plan_task_ids": {}, "latency_s": 0,
-                   "steps": 0, "tokens_in": 0, "tokens_out": 0}
+                   "steps": 0, "tokens_in": None, "tokens_out": None}
         rows.append(score(sc, run, st))
         print(f"{sc['id']:16s} success={rows[-1]['success']} {rows[-1]['latency_s']}s", flush=True)
     summ = summarize(rows)
