@@ -280,3 +280,16 @@ def test_failed_request_keeps_its_wall_time(monkeypatch):
     run = evaluate.run_one(timeout, "plan CA_1", None, None)
     assert run["latency_s"] == 12.5
     assert run["answer"].startswith("ERROR") and run["tokens_in"] is None
+    # a crash makes no tool calls, but it must not score as a correct refusal
+    row = evaluate.score({"id": "refuse-01", "kind": "refuse", "gold": {}}, run, None)
+    assert row["success"] is False
+    summary = evaluate.summarize([row])
+    assert summary["refusal"] == 0 and summary["latency_p95_s"] == 12.5
+
+
+def test_median_latency_even_count():
+    from storetask.agent import evaluate
+
+    rows = [{"id": f"r{i}", "kind": "refuse", "latency_s": s, "steps": 0, "tokens_in": None, "tokens_out": None,
+             "success": True, "tool_ok": True} for i, s in enumerate([1.0, 9.0])]
+    assert evaluate.summarize(rows)["latency_median_s"] == 5.0

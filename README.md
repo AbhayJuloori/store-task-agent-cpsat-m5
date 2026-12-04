@@ -137,14 +137,20 @@ The time limit was set to 3 s after one overloaded day (CA_3, 2016-04-30, 3 asso
 ### Planning agent
 | Run | Requests | Success | Tool selection | Planning args | Question answers | Refusals | Median latency | P95 latency | Mean prompt tokens/request | Mean completion tokens/request |
 |---|---|---|---|---|---|---|---|---|---|---|
-| v1 qwen3:8b, main | 60 | 76.7% | 83.3% | 65.0% | 100% | 100% | 5.3 s | rerun needed | rerun needed | rerun needed |
-| v1 qwen3:14b, main | 60 | 90.0% | 98.3% | 87.5% | 100% | 85.7% | 16.5 s | rerun needed | rerun needed | rerun needed |
-| v1 qwen3:8b, holdout | 19 | 89.5% | 100% | 92.3% | 100% | 100% | 7.5 s | rerun needed | rerun needed | rerun needed |
-| v1 qwen3:14b, holdout | 19 | 89.5% | 100% | 84.6% | 100% | 100% | 19.3 s | rerun needed | rerun needed | rerun needed |
-| **v2 qwen3:8b, holdout** | 19 | **100%** | 100% | 100% | 100% | 100% | 6.6 s | rerun needed | rerun needed | rerun needed |
-| **v2 qwen3:14b, holdout** | 19 | **100%** | 100% | 100% | 100% | 100% | 17.2 s | rerun needed | rerun needed | rerun needed |
-| v2 qwen3:8b, main (optimistic) | 60 | 90.0% | 100% | 85.0% | 100% | 100% | 6.8 s | rerun needed | rerun needed | rerun needed |
-| v2 qwen3:14b, main (optimistic) | 60 | 96.7% | 98.3% | 97.5% | 100% | 85.7% | 15.3 s | rerun needed | rerun needed | rerun needed |
+| v1 qwen3:8b, main | 60 | 76.7% | 83.3% | 65.0% | 100% | 100% | 5.1 s | 14.0 s | 3,402 | 156 |
+| v1 qwen3:14b, main | 60 | 90.0% | 98.3% | 87.5% | 100% | 85.7% | 16.3 s | 38.5 s | 4,062 | 240 |
+| v1 qwen3:8b, holdout | 19 | 89.5% | 100% | 92.3% | 100% | 100% | 7.5 s | 14.3 s | 3,200 | 141 |
+| v1 qwen3:14b, holdout | 19 | 89.5% | 100% | 84.6% | 100% | 100% | 19.3 s | 39.1 s | 3,227 | 206 |
+| **v2 qwen3:8b, holdout** | 19 | **100%** | 100% | 100% | 100% | 100% | 6.6 s | 13.5 s | 3,314 | 146 |
+| **v2 qwen3:14b, holdout** | 19 | **100%** | 100% | 100% | 100% | 100% | 17.2 s | 37.9 s | 2,894 | 196 |
+| v2 qwen3:8b, main (optimistic) | 60 | 90.0% | 100% | 85.0% | 100% | 100% | 6.8 s | 15.0 s | 3,352 | 162 |
+| v2 qwen3:14b, main (optimistic) | 60 | 96.7% | 98.3% | 97.5% | 100% | 85.7% | 15.2 s | 35.4 s | 2,876 | 193 |
+
+Latency and tokens are per request, end to end, recomputed from the stored rows (`eval/results/*/*/rows.jsonl`)
+with no rerun. The median now averages the two middle values (it used to take the upper one, so a few medians
+moved by 0.1 to 0.2 s). Tokens are Ollama's prompt and completion counts; these runs did not count the one
+retry after an empty v2 turn, which the eval now adds. A failed request now keeps its wall time and can no longer
+score as a correct refusal.
 
 What changed from v1 to v2, all from the v1 failure review:
 - **qwen3:8b returned an empty reply on all 8 call-out requests.** Not the model: with

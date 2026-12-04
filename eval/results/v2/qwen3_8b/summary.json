@@ -8,7 +8,7 @@
   "question_answer": 1.0,
   "refusal": 1.0,
   "schedule_violations": 0,
-  "latency_median_s": 6.82,
+  "latency_median_s": 6.785,
   "latency_p90_s": 13.93,
   "tokens_in_mean": 3351.7167,
   "tokens_out_mean": 161.8167,
@@ -54,5 +54,6 @@
   "provider": "ollama",
   "agent": "v2",
   "scenarios": "scenarios.jsonl",
-  "wall_s": 592.7
+  "wall_s": 592.7,
+  "latency_p95_s": 15.03
 }

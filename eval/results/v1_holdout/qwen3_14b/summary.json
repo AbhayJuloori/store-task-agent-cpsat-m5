@@ -42,5 +42,6 @@
   "provider": "ollama",
   "agent": "v1",
   "scenarios": "scenarios_holdout.jsonl",
-  "wall_s": 373.2
+  "wall_s": 373.2,
+  "latency_p95_s": 39.13
 }
