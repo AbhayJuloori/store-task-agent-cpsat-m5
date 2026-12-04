@@ -16,6 +16,7 @@ from langchain_core.tools import tool
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.message import add_messages
 
+from .graph import total_tokens
 from .planner import Store
 
 SYSTEM = """You plan daily store work for Walmart stores in the public M5 dataset.
@@ -194,8 +195,9 @@ def run_agent(request: str, llm, store: Store, max_steps: int = 8) -> dict:
     state = graph.invoke({"messages": [SystemMessage(SYSTEM), HumanMessage(request)], "steps": 0},
                          {"recursion_limit": 4 * max_steps + 4})
     msgs = state["messages"]
-    tokens_in = sum((m.usage_metadata or {}).get("input_tokens", 0) for m in msgs if isinstance(m, AIMessage))
-    tokens_out = sum((m.usage_metadata or {}).get("output_tokens", 0) for m in msgs if isinstance(m, AIMessage))
+    responses = [m for m in msgs if isinstance(m, AIMessage)]
+    tokens_in = total_tokens(responses, "prompt_eval_count", "input_tokens")
+    tokens_out = total_tokens(responses, "eval_count", "output_tokens")
     return {"answer": msgs[-1].content if isinstance(msgs[-1], AIMessage) else "", "calls": ctx.calls,
             "schedules": {f"{k[0]}|{k[1]}": v for k, v in ctx.schedules.items()},
             "plan_task_ids": {f"{k[0]}|{k[1]}": sorted(t.task_id for t in v) for k, v in ctx.plan.items()},

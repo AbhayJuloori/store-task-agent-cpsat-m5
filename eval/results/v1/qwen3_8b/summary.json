@@ -8,7 +8,7 @@
   "question_answer": 1.0,
   "refusal": 1.0,
   "schedule_violations": 0,
-  "latency_median_s": 5.31,
+  "latency_median_s": 5.13,
   "latency_p90_s": 11.93,
   "tokens_in_mean": 3401.9167,
   "tokens_out_mean": 156.2667,
@@ -52,5 +52,6 @@
   },
   "model": "qwen3:8b",
   "provider": "ollama",
-  "wall_s": 513.1
+  "wall_s": 513.1,
+  "latency_p95_s": 14.0
 }

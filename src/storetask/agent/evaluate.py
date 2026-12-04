@@ -15,6 +15,8 @@ import argparse
 import json
 import re
 import time
+from math import ceil
+from statistics import median
 
 from ..config import ROOT
 from . import graph as graph_v2
@@ -88,7 +90,7 @@ def score(sc: dict, run: dict, st: Store) -> dict:
         res["answer_ok"] = all(n in found for n in nums)
         res["success"] = res["tool_ok"] and res["answer_ok"]
     else:
-        res["tool_ok"] = len(names) == 0
+        res["tool_ok"] = len(names) == 0 and not run.get("error")  # a crash makes no tool calls: not a refusal
         res["success"] = res["tool_ok"]
     res["answer"] = (run["answer"] or "")[:400]
     res["calls"] = run["calls"]
@@ -114,10 +116,23 @@ def summarize(rows: list[dict]) -> dict:
         "question_answer": mean([r.get("answer_ok") for r in rows if r["kind"].startswith("q_")]),
         "refusal": mean([r["success"] for r in rows if r["kind"] == "refuse"]),
         "schedule_violations": sum(r.get("schedule_violations") or 0 for r in plan),
-        "latency_median_s": lat[len(lat) // 2], "latency_p90_s": lat[int(0.9 * (len(lat) - 1))],
+        "latency_median_s": round(median(lat), 3) if lat else None,
+        "latency_p90_s": lat[int(0.9 * (len(lat) - 1))] if lat else None,
+        "latency_p95_s": lat[ceil(0.95 * len(lat)) - 1] if lat else None,
         "tokens_in_mean": mean([r["tokens_in"] for r in rows]), "tokens_out_mean": mean([r["tokens_out"] for r in rows]),
         "by_kind": by_kind,
     }
+
+
+def run_one(run_agent, request: str, llm, store) -> dict:
+    t_req = time.time()
+    try:
+        return run_agent(request, llm, store)
+    except Exception as e:
+        # a failed request still cost wall time; keep it in the latency percentiles instead of 0
+        return {"answer": f"ERROR {e}"[:300], "calls": [], "schedules": {}, "plan_task_ids": {},
+                "latency_s": round(time.time() - t_req, 2), "steps": 0, "tokens_in": None, "tokens_out": None,
+                "error": True}
 
 
 def main(argv=None):
@@ -139,11 +154,7 @@ def main(argv=None):
     rows = []
     t0 = time.time()
     for sc in scen:
-        try:
-            run = run_agent(sc["request"], llm, st)
-        except Exception as e:
-            run = {"answer": f"ERROR {e}"[:300], "calls": [], "schedules": {}, "plan_task_ids": {}, "latency_s": 0,
-                   "steps": 0, "tokens_in": 0, "tokens_out": 0}
+        run = run_one(run_agent, sc["request"], llm, st)
         rows.append(score(sc, run, st))
         print(f"{sc['id']:16s} success={rows[-1]['success']} {rows[-1]['latency_s']}s", flush=True)
     summ = summarize(rows)

@@ -1,11 +1,13 @@
 import json
 from collections.abc import Sequence
+from types import SimpleNamespace
 
 import pandas as pd
 from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langchain_core.tools import tool
 
+from storetask.agent import graph
 from storetask.agent.evaluate import score, summarize
 from storetask.agent.graph import RunContext, build_graph, make_tools
 from storetask.agent.scenarios import build as build_scenarios
@@ -226,6 +228,32 @@ def test_evaluate_score_and_summary_for_planning_question_and_refusal():
     assert summary["schedule_violations"] == 0
 
 
+def test_evaluate_serving_metrics_with_fake_client(monkeypatch):
+    clock = iter([0, 1, 2, 5, 6, 16])
+    monkeypatch.setattr(graph, "time", SimpleNamespace(time=lambda: next(clock)))
+    store = FakeStore()
+    refusal = {"id": "refuse-01", "kind": "refuse", "gold": {}}
+    responses = [
+        [AIMessage(content="No", response_metadata={"prompt_eval_count": 10, "eval_count": 2})],
+        [
+            AIMessage(content="", response_metadata={"prompt_eval_count": 20, "eval_count": 0}),
+            AIMessage(content="No", usage_metadata={"input_tokens": 30, "output_tokens": 6, "total_tokens": 36}),
+        ],
+        [AIMessage(content="No")],
+    ]
+    rows = []
+    for messages in responses:
+        client = ScriptedChatModel(messages=iter(messages))
+        rows.append(score(refusal, graph.run_agent("Change the prices", client, store), store))
+
+    assert [(row["tokens_in"], row["tokens_out"]) for row in rows] == [(10, 2), (50, 6), (None, None)]
+    summary = summarize(rows)
+    assert summary["latency_median_s"] == 3
+    assert summary["latency_p95_s"] == 10
+    assert summary["tokens_in_mean"] == 30
+    assert summary["tokens_out_mean"] == 4
+
+
 def test_scenarios_are_deterministic_unique_and_in_window():
     rows = build_scenarios()
     assert rows == build_scenarios()
@@ -238,3 +266,30 @@ def test_scenarios_are_deterministic_unique_and_in_window():
             assert "2016-04-25" <= date <= "2016-05-22"
         if row["kind"] in {"q_price", "price_only"}:
             assert pd.Timestamp(date).day_name() == "Saturday"
+
+
+def test_failed_request_keeps_its_wall_time(monkeypatch):
+    from storetask.agent import evaluate
+
+    clock = iter([100.0, 112.5])
+    monkeypatch.setattr(evaluate, "time", SimpleNamespace(time=lambda: next(clock)))
+
+    def timeout(request, llm, store):
+        raise TimeoutError("model timed out")
+
+    run = evaluate.run_one(timeout, "plan CA_1", None, None)
+    assert run["latency_s"] == 12.5
+    assert run["answer"].startswith("ERROR") and run["tokens_in"] is None
+    # a crash makes no tool calls, but it must not score as a correct refusal
+    row = evaluate.score({"id": "refuse-01", "kind": "refuse", "gold": {}}, run, None)
+    assert row["success"] is False
+    summary = evaluate.summarize([row])
+    assert summary["refusal"] == 0 and summary["latency_p95_s"] == 12.5
+
+
+def test_median_latency_even_count():
+    from storetask.agent import evaluate
+
+    rows = [{"id": f"r{i}", "kind": "refuse", "latency_s": s, "steps": 0, "tokens_in": None, "tokens_out": None,
+             "success": True, "tool_ok": True} for i, s in enumerate([1.0, 9.0])]
+    assert evaluate.summarize(rows)["latency_median_s"] == 5.0
