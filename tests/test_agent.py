@@ -266,3 +266,17 @@ def test_scenarios_are_deterministic_unique_and_in_window():
             assert "2016-04-25" <= date <= "2016-05-22"
         if row["kind"] in {"q_price", "price_only"}:
             assert pd.Timestamp(date).day_name() == "Saturday"
+
+
+def test_failed_request_keeps_its_wall_time(monkeypatch):
+    from storetask.agent import evaluate
+
+    clock = iter([100.0, 112.5])
+    monkeypatch.setattr(evaluate, "time", SimpleNamespace(time=lambda: next(clock)))
+
+    def timeout(request, llm, store):
+        raise TimeoutError("model timed out")
+
+    run = evaluate.run_one(timeout, "plan CA_1", None, None)
+    assert run["latency_s"] == 12.5
+    assert run["answer"].startswith("ERROR") and run["tokens_in"] is None

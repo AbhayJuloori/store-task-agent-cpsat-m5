@@ -123,6 +123,16 @@ def summarize(rows: list[dict]) -> dict:
     }
 
 
+def run_one(run_agent, request: str, llm, store) -> dict:
+    t_req = time.time()
+    try:
+        return run_agent(request, llm, store)
+    except Exception as e:
+        # a failed request still cost wall time; keep it in the latency percentiles instead of 0
+        return {"answer": f"ERROR {e}"[:300], "calls": [], "schedules": {}, "plan_task_ids": {},
+                "latency_s": round(time.time() - t_req, 2), "steps": 0, "tokens_in": None, "tokens_out": None}
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--provider", default="ollama")
@@ -142,11 +152,7 @@ def main(argv=None):
     rows = []
     t0 = time.time()
     for sc in scen:
-        try:
-            run = run_agent(sc["request"], llm, st)
-        except Exception as e:
-            run = {"answer": f"ERROR {e}"[:300], "calls": [], "schedules": {}, "plan_task_ids": {}, "latency_s": 0,
-                   "steps": 0, "tokens_in": None, "tokens_out": None}
+        run = run_one(run_agent, sc["request"], llm, st)
         rows.append(score(sc, run, st))
         print(f"{sc['id']:16s} success={rows[-1]['success']} {rows[-1]['latency_s']}s", flush=True)
     summ = summarize(rows)
